@@ -22,6 +22,7 @@ cursor {
 
     hide-when-typing
     hide-after-inactive-ms 1000
+    hide-during-input-method-popup
 }
 
 overview {
@@ -188,6 +189,22 @@ Shortcuts, navigation keys like the arrows or Escape, lone modifiers and keys bo
 ```kdl
 cursor {
     hide-when-typing
+}
+```
+
+#### `hide-during-input-method-popup`
+
+<sup>Since: next release</sup>
+
+If set, hides the cursor while an input method popup, such as the candidate window of a Chinese or Japanese input method, is shown.
+Once the popup goes away, the cursor shows up again by itself.
+
+This way, a popup that appears under the cursor doesn't get hovered, which could otherwise highlight the candidate under the cursor instead of the first one.
+If you move the mouse while the popup is shown, for example to click a candidate, the cursor stays visible.
+
+```kdl
+cursor {
+    hide-during-input-method-popup
 }
 ```
 
