@@ -900,6 +900,7 @@ mod tests {
                 xcursor-size 16
                 hide-when-typing
                 hide-after-inactive-ms 3000
+                hide-during-input-method-popup
             }
 
             screenshot-path "~/Screenshots/screenshot.png"
@@ -1584,6 +1585,7 @@ mod tests {
                 hide_after_inactive_ms: Some(
                     3000,
                 ),
+                hide_during_input_method_popup: true,
             },
             screenshot_path: ScreenshotPath(
                 Some(
