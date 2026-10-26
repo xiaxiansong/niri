@@ -686,7 +686,10 @@ fn toggle_window_in_scratchpad_bind() {
         }
         "#,
     );
-    let action = f.niri().config.borrow().binds.0[0].action.clone();
+    let action = f.niri().config.borrow().binds.0[0]
+        .press_action()
+        .unwrap()
+        .clone();
     assert_eq!(action, Action::ToggleWindowInScratchpad);
     map_window(&mut f, id, "a", None);
 

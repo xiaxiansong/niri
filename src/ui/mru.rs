@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use anyhow::ensure;
 use niri_config::{
-    Action, Bind, Color, Config, CornerRadius, GradientInterpolation, Key, Modifiers, MruDirection,
-    MruFilter, MruScope, Trigger,
+    Action, Bind, BoundAction, Color, Config, CornerRadius, GradientInterpolation, Key, Modifiers,
+    MruDirection, MruFilter, MruScope, Trigger,
 };
 use pango::FontDescription;
 use pangocairo::cairo::{self, ImageSurface};
@@ -1844,7 +1844,7 @@ fn make_preset_opened_binds() -> Vec<Bind> {
                 // The modifier is filled dynamically.
                 modifiers: Modifiers::empty(),
             },
-            action,
+            action: BoundAction::Press(action),
             repeat: true,
             cooldown: None,
             allow_when_locked: false,
@@ -1892,9 +1892,13 @@ fn make_configured_opened_binds(config: &Config) -> Vec<Bind> {
         .recent_windows
         .opened_binds
         .iter()
-        .map(|bind| Bind {
-            action: Action::MruOnCurrentWindow(Box::new(bind.action.clone())),
-            ..bind.clone()
+        .filter_map(|bind| {
+            // The config only allows press actions here.
+            let action = bind.press_action()?.clone();
+            Some(Bind {
+                action: BoundAction::Press(Action::MruOnCurrentWindow(Box::new(action))),
+                ..bind.clone()
+            })
         })
         .collect()
 }
@@ -1906,7 +1910,19 @@ fn make_dynamic_opened_binds(config: &Config) -> Vec<Bind> {
     let mut binds: HashMap<Trigger, Vec<Bind>> = HashMap::new();
 
     for bind in &config.binds.0 {
-        let action = match &bind.action {
+        let Some(press_action) = bind.press_action() else {
+            continue;
+        };
+
+        // The idea with dynamic binds is that their modifiers are ignored
+        // (set to whatever the user is currently holding). This idea does not
+        // make sense with order-independent generic-modifier-only binds.
+        // Effectively, they would trigger on every key press.
+        if bind.key.trigger.is_generic_modifier() {
+            continue;
+        }
+
+        let action = match press_action {
             Action::FocusColumnRight
             | Action::FocusColumnRightOrFirst
             | Action::FocusColumnOrMonitorRight
@@ -1931,7 +1947,7 @@ fn make_dynamic_opened_binds(config: &Config) -> Vec<Bind> {
         };
 
         binds.entry(bind.key.trigger).or_default().push(Bind {
-            action,
+            action: BoundAction::Press(action),
             ..bind.clone()
         });
     }

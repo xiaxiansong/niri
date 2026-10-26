@@ -129,7 +129,10 @@ binds {
 }
 "#,
     );
-    let action = f.niri().config.borrow().binds.0[0].action.clone();
+    let action = f.niri().config.borrow().binds.0[0]
+        .press_action()
+        .unwrap()
+        .clone();
     assert_eq!(action, Action::ToggleWindowSticky);
 
     map_window(&mut f, id, "a", None);
