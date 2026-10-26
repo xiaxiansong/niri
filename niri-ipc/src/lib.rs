@@ -300,6 +300,38 @@ pub enum Action {
         #[cfg_attr(feature = "clap", arg(long))]
         id: Option<u64>,
     },
+    /// Close all windows of an application.
+    ///
+    /// Closes the windows with the same app ID as the window. A window without an app ID is closed
+    /// on its own. Applications that keep running in the background (for example in the system
+    /// tray) may stay running.
+    #[cfg_attr(
+        feature = "clap",
+        clap(about = "Close all windows of the focused window's application")
+    )]
+    CloseApp {
+        /// Id of a window of the application.
+        ///
+        /// If `None`, uses the focused window.
+        #[cfg_attr(feature = "clap", arg(long))]
+        id: Option<u64>,
+    },
+    /// Terminate the process of a window's application.
+    ///
+    /// Sends `SIGTERM` to the process that owns the window. Windows going through
+    /// xwayland-satellite share its process, so for them this closes all windows of the
+    /// application instead, like `CloseApp`.
+    #[cfg_attr(
+        feature = "clap",
+        clap(about = "Terminate the process of the focused window's application")
+    )]
+    KillApp {
+        /// Id of a window of the application.
+        ///
+        /// If `None`, uses the focused window.
+        #[cfg_attr(feature = "clap", arg(long))]
+        id: Option<u64>,
+    },
     /// Toggle fullscreen on a window.
     #[cfg_attr(
         feature = "clap",

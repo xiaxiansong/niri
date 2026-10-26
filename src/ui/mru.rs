@@ -99,6 +99,8 @@ pub struct WindowMruUi {
     state: UiState,
     preset_opened_binds: Vec<Bind>,
     dynamic_opened_binds: Vec<Bind>,
+    /// Binds from `recent-windows { opened-binds {} }`.
+    configured_opened_binds: Vec<Bind>,
     config: Rc<RefCell<Config>>,
 }
 
@@ -901,6 +903,7 @@ impl WindowMruUi {
             },
             preset_opened_binds: make_preset_opened_binds(),
             dynamic_opened_binds: Vec::new(),
+            configured_opened_binds: Vec::new(),
             config,
         };
         rv.update_binds();
@@ -908,7 +911,9 @@ impl WindowMruUi {
     }
 
     pub fn update_binds(&mut self) {
-        self.dynamic_opened_binds = make_dynamic_opened_binds(&self.config.borrow());
+        let config = self.config.borrow();
+        self.dynamic_opened_binds = make_dynamic_opened_binds(&config);
+        self.configured_opened_binds = make_configured_opened_binds(&config);
     }
 
     pub fn update_config(&mut self) {
@@ -1212,9 +1217,14 @@ impl WindowMruUi {
         for bind in &mut self.dynamic_opened_binds {
             bind.key.modifiers = mods;
         }
+        for bind in &mut self.configured_opened_binds {
+            bind.key.modifiers = mods;
+        }
 
-        self.preset_opened_binds
+        // Configured binds go first so that they can override the preset and dynamic ones.
+        self.configured_opened_binds
             .iter()
+            .chain(&self.preset_opened_binds)
             .chain(&self.dynamic_opened_binds)
     }
 
@@ -1872,6 +1882,21 @@ fn make_preset_opened_binds() -> Vec<Bind> {
     );
 
     rv
+}
+
+/// Returns key bindings from `recent-windows { opened-binds {} }`.
+///
+/// Their actions get wrapped to run on the window selected in the MRU UI.
+fn make_configured_opened_binds(config: &Config) -> Vec<Bind> {
+    config
+        .recent_windows
+        .opened_binds
+        .iter()
+        .map(|bind| Bind {
+            action: Action::MruOnCurrentWindow(Box::new(bind.action.clone())),
+            ..bind.clone()
+        })
+        .collect()
 }
 
 /// Returns dynamic key bindings available when the MRU UI is open.

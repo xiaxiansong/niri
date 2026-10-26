@@ -2108,7 +2108,7 @@ impl State {
             self.niri.reset_pointer_inactivity_timer();
         }
 
-        if binds_changed {
+        if binds_changed || recent_windows_changed {
             self.niri.window_mru_ui.update_binds();
         }
 
@@ -4090,6 +4090,65 @@ impl Niri {
             .windows()
             .find(|(_, m)| m.id() == id)
             .map(|(_, m)| m.window.clone())
+    }
+
+    /// Closes all windows of the application of a window.
+    ///
+    /// The application's windows are the ones with the same app ID. A window without an app ID is
+    /// closed on its own.
+    pub fn close_app(&self, id: MappedId) {
+        use crate::utils::with_toplevel_role;
+
+        let Some((_, mapped)) = self.layout.windows().find(|(_, m)| m.id() == id) else {
+            return;
+        };
+        let app_id = with_toplevel_role(mapped.toplevel(), |role| role.app_id.clone());
+        let Some(app_id) = app_id else {
+            mapped.toplevel().send_close();
+            return;
+        };
+
+        for (_, mapped) in self.layout.windows() {
+            let same_app = with_toplevel_role(mapped.toplevel(), |role| {
+                role.app_id.as_ref() == Some(&app_id)
+            });
+            if same_app {
+                mapped.toplevel().send_close();
+            }
+        }
+    }
+
+    /// Terminates the process of the application of a window with `SIGTERM`.
+    ///
+    /// Windows going through xwayland-satellite all belong to its process, so for them this falls
+    /// back to [`Self::close_app()`].
+    pub fn kill_app(&self, id: MappedId) {
+        use smithay::reexports::rustix::process::{getpid, kill_process, Pid, Signal};
+
+        let Some((_, mapped)) = self.layout.windows().find(|(_, m)| m.id() == id) else {
+            return;
+        };
+        let Some(pid) = mapped.credentials().and_then(|c| Pid::from_raw(c.pid)) else {
+            warn!("can't kill the app: the window has no client process");
+            return;
+        };
+        if pid == getpid() || pid.is_init() {
+            warn!("refusing to kill process {}", pid.as_raw_nonzero());
+            return;
+        }
+
+        // /proc/<pid>/comm is cut to 15 bytes.
+        let comm = std::fs::read_to_string(format!("/proc/{}/comm", pid.as_raw_nonzero()));
+        let comm = comm.as_deref().unwrap_or_default().trim_end();
+        if comm == "xwayland-satell" || comm == "Xwayland" {
+            debug!("window belongs to {comm}, closing the app's windows instead of killing it");
+            self.close_app(id);
+            return;
+        }
+
+        if let Err(err) = kill_process(pid, Signal::TERM) {
+            warn!("error killing process {}: {err:?}", pid.as_raw_nonzero());
+        }
     }
 
     pub fn output_for_tablet(&self) -> Option<&Output> {

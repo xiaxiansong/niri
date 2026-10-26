@@ -650,6 +650,55 @@ mod tests {
     }
 
     #[test]
+    fn parse_recent_windows_opened_binds() {
+        let parsed = do_parse(
+            r#"
+            recent-windows {
+                opened-binds {
+                    W { close-window; }
+                    Q repeat=true { close-app; }
+                    MouseMiddle { kill-app; }
+                }
+            }
+            "#,
+        );
+
+        let binds: Vec<_> = parsed
+            .recent_windows
+            .opened_binds
+            .iter()
+            .map(|bind| (bind.key, bind.action.clone(), bind.repeat))
+            .collect();
+        let key = |key: &str| key.parse::<Key>().unwrap();
+        assert_eq!(
+            binds,
+            vec![
+                (key("W"), Action::CloseWindow, false),
+                (key("Q"), Action::CloseApp, true),
+                (key("MouseMiddle"), Action::KillApp, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn recent_windows_opened_binds_errors() {
+        // Modifiers come from the keys holding the switcher open.
+        assert!(
+            Config::parse_mem("recent-windows { opened-binds { Alt+W { close-window; } } }")
+                .is_err()
+        );
+        // Not an action on a window.
+        assert!(
+            Config::parse_mem("recent-windows { opened-binds { W { focus-column-left; } } }")
+                .is_err()
+        );
+        assert!(Config::parse_mem(
+            "recent-windows { opened-binds { W { close-window; }\n W { close-app; } } }"
+        )
+        .is_err());
+    }
+
+    #[test]
     fn parse_on_xdg_activate() {
         let parsed = do_parse(
             r#"
@@ -2457,6 +2506,7 @@ mod tests {
                         hotkey_overlay_title: None,
                     },
                 ],
+                opened_binds: [],
             },
             scratchpad: Scratchpad {
                 cycle_windows: false,

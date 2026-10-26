@@ -152,6 +152,12 @@ pub enum Action {
     CloseWindow,
     #[knuffel(skip)]
     CloseWindowById(u64),
+    CloseApp,
+    #[knuffel(skip)]
+    CloseAppById(u64),
+    KillApp,
+    #[knuffel(skip)]
+    KillAppById(u64),
     FullscreenWindow,
     #[knuffel(skip)]
     FullscreenWindowById(u64),
@@ -402,6 +408,9 @@ pub enum Action {
     MruCancel,
     #[knuffel(skip)]
     MruCloseCurrentWindow,
+    /// Window action from `recent-windows { opened-binds {} }` to run on the selected window.
+    #[knuffel(skip)]
+    MruOnCurrentWindow(Box<Action>),
     #[knuffel(skip)]
     MruFirst,
     #[knuffel(skip)]
@@ -414,6 +423,58 @@ pub enum Action {
     // Doesn't look like knuffel allows gating on #[cfg(test)]...
     #[knuffel(skip)]
     TestAction,
+}
+
+impl Action {
+    /// Returns this action targeting the window with the given id.
+    ///
+    /// Returns `None` if this is not an action on the focused window that has a variant taking a
+    /// window id.
+    pub fn with_window_id(&self, id: u64) -> Option<Self> {
+        let action = match self.clone() {
+            Self::ScreenshotWindow(write_to_disk, show_pointer, path) => {
+                Self::ScreenshotWindowById {
+                    id,
+                    write_to_disk,
+                    show_pointer,
+                    path,
+                }
+            }
+            Self::CloseWindow => Self::CloseWindowById(id),
+            Self::CloseApp => Self::CloseAppById(id),
+            Self::KillApp => Self::KillAppById(id),
+            Self::FullscreenWindow => Self::FullscreenWindowById(id),
+            Self::ToggleWindowedFullscreen => Self::ToggleWindowedFullscreenById(id),
+            Self::ConsumeOrExpelWindowLeft => Self::ConsumeOrExpelWindowLeftById(id),
+            Self::ConsumeOrExpelWindowRight => Self::ConsumeOrExpelWindowRightById(id),
+            Self::CenterWindow => Self::CenterWindowById(id),
+            Self::MoveWindowToWorkspace(reference, focus) => Self::MoveWindowToWorkspaceById {
+                window_id: id,
+                reference,
+                focus,
+            },
+            Self::MoveWindowToMonitor(output) => Self::MoveWindowToMonitorById { id, output },
+            Self::SetWindowWidth(change) => Self::SetWindowWidthById { id, change },
+            Self::SetWindowHeight(change) => Self::SetWindowHeightById { id, change },
+            Self::ResetWindowHeight => Self::ResetWindowHeightById(id),
+            Self::SwitchPresetWindowWidth => Self::SwitchPresetWindowWidthById(id),
+            Self::SwitchPresetWindowWidthBack => Self::SwitchPresetWindowWidthBackById(id),
+            Self::SwitchPresetWindowHeight => Self::SwitchPresetWindowHeightById(id),
+            Self::SwitchPresetWindowHeightBack => Self::SwitchPresetWindowHeightBackById(id),
+            Self::MaximizeWindowToEdges => Self::MaximizeWindowToEdgesById(id),
+            Self::ToggleWindowFloating => Self::ToggleWindowFloatingById(id),
+            Self::MoveWindowToFloating => Self::MoveWindowToFloatingById(id),
+            Self::MoveWindowToTiling => Self::MoveWindowToTilingById(id),
+            Self::MoveWindowToScratchpad => Self::MoveWindowToScratchpadById(id),
+            Self::RemoveWindowFromScratchpad => Self::RemoveWindowFromScratchpadById(id),
+            Self::ToggleWindowInScratchpad => Self::ToggleWindowInScratchpadById(id),
+            Self::ToggleWindowSticky => Self::ToggleWindowStickyById(id),
+            Self::ToggleWindowRuleOpacity => Self::ToggleWindowRuleOpacityById(id),
+            Self::SetDynamicCastWindow => Self::SetDynamicCastWindowById(id),
+            _ => return None,
+        };
+        Some(action)
+    }
 }
 
 impl From<niri_ipc::Action> for Action {
@@ -455,6 +516,10 @@ impl From<niri_ipc::Action> for Action {
             }
             niri_ipc::Action::CloseWindow { id: None } => Self::CloseWindow,
             niri_ipc::Action::CloseWindow { id: Some(id) } => Self::CloseWindowById(id),
+            niri_ipc::Action::CloseApp { id: None } => Self::CloseApp,
+            niri_ipc::Action::CloseApp { id: Some(id) } => Self::CloseAppById(id),
+            niri_ipc::Action::KillApp { id: None } => Self::KillApp,
+            niri_ipc::Action::KillApp { id: Some(id) } => Self::KillAppById(id),
             niri_ipc::Action::FullscreenWindow { id: None } => Self::FullscreenWindow,
             niri_ipc::Action::FullscreenWindow { id: Some(id) } => Self::FullscreenWindowById(id),
             niri_ipc::Action::ToggleWindowedFullscreen { id: None } => {

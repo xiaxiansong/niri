@@ -907,6 +907,28 @@ impl State {
                     mapped.toplevel().send_close();
                 }
             }
+            Action::CloseApp => {
+                if let Some(mapped) = self.niri.layout.focus() {
+                    self.niri.close_app(mapped.id());
+                }
+            }
+            Action::CloseAppById(id) => {
+                let window = self.niri.layout.windows().find(|(_, m)| m.id().get() == id);
+                if let Some((_, mapped)) = window {
+                    self.niri.close_app(mapped.id());
+                }
+            }
+            Action::KillApp => {
+                if let Some(mapped) = self.niri.layout.focus() {
+                    self.niri.kill_app(mapped.id());
+                }
+            }
+            Action::KillAppById(id) => {
+                let window = self.niri.layout.windows().find(|(_, m)| m.id().get() == id);
+                if let Some((_, mapped)) = window {
+                    self.niri.kill_app(mapped.id());
+                }
+            }
             Action::FullscreenWindow => {
                 let focus = self.niri.layout.focus().map(|m| m.window.clone());
                 if let Some(window) = focus {
@@ -2564,6 +2586,14 @@ impl State {
                             }
                         }
                     }
+                }
+            }
+            Action::MruOnCurrentWindow(action) => {
+                if let Some(id) = self.niri.window_mru_ui.current_window_id() {
+                    if let Some(action) = action.with_window_id(id.get()) {
+                        self.do_action(action, allow_when_locked);
+                    }
+                    self.niri.queue_redraw_mru_output();
                 }
             }
             Action::MruFirst => {

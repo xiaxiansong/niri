@@ -14,6 +14,8 @@ pub struct RecentWindows {
     pub highlight: MruHighlight,
     pub previews: MruPreviews,
     pub binds: Vec<Bind>,
+    /// Binds active while the switcher is open, acting on the selected window.
+    pub opened_binds: Vec<Bind>,
 }
 
 impl Default for RecentWindows {
@@ -25,6 +27,7 @@ impl Default for RecentWindows {
             highlight: MruHighlight::default(),
             previews: MruPreviews::default(),
             binds: default_binds(),
+            opened_binds: Vec::new(),
         }
     }
 }
@@ -45,6 +48,8 @@ pub struct RecentWindowsPart {
     pub previews: Option<MruPreviewsPart>,
     #[knuffel(child)]
     pub binds: Option<MruBinds>,
+    #[knuffel(child)]
+    pub opened_binds: Option<MruOpenedBinds>,
 }
 
 impl MergeWith<RecentWindowsPart> for RecentWindows {
@@ -63,6 +68,12 @@ impl MergeWith<RecentWindowsPart> for RecentWindows {
                 .retain(|bind| !part.0.iter().any(|new| new.key == bind.key));
             // Add all new binds.
             self.binds.extend(part.0.iter().cloned().map(Bind::from));
+        }
+
+        if let Some(part) = &part.opened_binds {
+            self.opened_binds
+                .retain(|bind| !part.0.iter().any(|new| new.key == bind.key));
+            self.opened_binds.extend(part.0.iter().cloned());
         }
     }
 }
@@ -219,6 +230,9 @@ impl From<MruAction> for Action {
 
 #[derive(Debug, Default, PartialEq)]
 pub struct MruBinds(pub Vec<MruBind>);
+
+#[derive(Debug, Default, PartialEq)]
+pub struct MruOpenedBinds(pub Vec<Bind>);
 
 fn default_binds() -> Vec<Bind> {
     let mut rv = Vec::new();
@@ -397,5 +411,68 @@ where
             ));
             Ok(dummy)
         }
+    }
+}
+
+impl<S> knuffel::Decode<S> for MruOpenedBinds
+where
+    S: knuffel::traits::ErrorSpan,
+{
+    fn decode_node(
+        node: &knuffel::ast::SpannedNode<S>,
+        ctx: &mut knuffel::decode::Context<S>,
+    ) -> Result<Self, DecodeError<S>> {
+        expect_only_children(node, ctx);
+
+        let mut seen_keys = HashSet::new();
+
+        let mut binds = Vec::new();
+
+        for child in node.children() {
+            let mut bind = match Bind::decode_node(child, ctx) {
+                Ok(bind) => bind,
+                Err(e) => {
+                    ctx.emit_error(e);
+                    continue;
+                }
+            };
+
+            if !seen_keys.insert(bind.key) {
+                ctx.emit_error(DecodeError::unexpected(
+                    &child.node_name,
+                    "keybind",
+                    "duplicate keybind",
+                ));
+                continue;
+            }
+
+            // These binds match whatever modifiers keep the switcher open.
+            if !bind.key.modifiers.is_empty() {
+                ctx.emit_error(DecodeError::unexpected(
+                    &child.node_name,
+                    "keybind",
+                    "keybind must not have modifiers, the held ones are used",
+                ));
+            }
+
+            if let Some(action) = child.children().next() {
+                if bind.action.with_window_id(0).is_none() {
+                    ctx.emit_error(DecodeError::unexpected(
+                        &action.node_name,
+                        "action",
+                        "action must act on a window, like close-window",
+                    ));
+                }
+            }
+
+            // Holding a key shouldn't go on to close or kill one window after another.
+            if !child.properties.keys().any(|name| &***name == "repeat") {
+                bind.repeat = false;
+            }
+
+            binds.push(bind);
+        }
+
+        Ok(Self(binds))
     }
 }
