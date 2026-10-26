@@ -459,10 +459,6 @@ impl State {
             }
         }
 
-        if pressed {
-            self.hide_cursor_if_needed();
-        }
-
         let is_inhibiting_shortcuts = self.is_inhibiting_shortcuts();
 
         // Accessibility modifier grabs should override XKB state changes (e.g. Caps Lock), so we
@@ -602,6 +598,10 @@ impl State {
                 };
 
                 if matches!(res, FilterResult::Forward) {
+                    if pressed && is_typing_key(modified, modifiers) {
+                        this.hide_cursor_if_needed();
+                    }
+
                     // If we didn't find any bind, try other hardcoded keys.
                     if this.niri.keyboard_focus.is_overview() && pressed {
                         if let Some(bind) = raw.and_then(|raw| hardcoded_overview_bind(raw, *mods))
@@ -4921,6 +4921,21 @@ fn find_configured_switch_action(
         .map(|switch_action| Action::Spawn(switch_action.spawn.clone()))
 }
 
+/// Whether a key press types text, as opposed to a shortcut, navigation or a lone modifier.
+///
+/// Used for hide-when-typing, so that the cursor stays visible when using the keyboard for
+/// anything other than typing.
+fn is_typing_key(modified: Keysym, modifiers: Modifiers) -> bool {
+    if modifiers.intersects(Modifiers::CTRL | Modifiers::ALT | Modifiers::SUPER) {
+        return false;
+    }
+
+    matches!(
+        modified,
+        Keysym::BackSpace | Keysym::Return | Keysym::KP_Enter | Keysym::Tab | Keysym::ISO_Left_Tab
+    ) || modified.key_char().is_some_and(|c| !c.is_control())
+}
+
 fn modifiers_from_state(mods: ModifiersState) -> Modifiers {
     let mut modifiers = Modifiers::empty();
     if mods.ctrl {
@@ -5525,6 +5540,31 @@ fn make_binds_iter<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typing_keys() {
+        let none = Modifiers::empty();
+        assert!(is_typing_key(Keysym::a, none));
+        assert!(is_typing_key(Keysym::A, Modifiers::SHIFT));
+        assert!(is_typing_key(Keysym::exclam, Modifiers::SHIFT));
+        assert!(is_typing_key(Keysym::space, none));
+        assert!(is_typing_key(Keysym::KP_1, none));
+        assert!(is_typing_key(Keysym::BackSpace, none));
+        assert!(is_typing_key(Keysym::Return, none));
+        assert!(is_typing_key(Keysym::Tab, none));
+
+        assert!(!is_typing_key(Keysym::c, Modifiers::CTRL));
+        assert!(!is_typing_key(Keysym::t, Modifiers::SUPER));
+        assert!(!is_typing_key(Keysym::Tab, Modifiers::ALT));
+        assert!(!is_typing_key(Keysym::Escape, none));
+        assert!(!is_typing_key(Keysym::Delete, none));
+        assert!(!is_typing_key(Keysym::Left, none));
+        assert!(!is_typing_key(Keysym::F5, none));
+        assert!(!is_typing_key(Keysym::Control_L, none));
+        assert!(!is_typing_key(Keysym::Super_L, none));
+        assert!(!is_typing_key(Keysym::Shift_L, none));
+        assert!(!is_typing_key(Keysym::XF86_AudioRaiseVolume, none));
+    }
 
     #[test]
     fn comp_mod_handling() {
