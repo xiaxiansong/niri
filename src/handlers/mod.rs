@@ -72,7 +72,7 @@ pub use crate::handlers::xdg_shell::KdeDecorationsModeState;
 use crate::input::click_grab::ClickGrab;
 use crate::layout::workspace::WorkspaceId;
 use crate::layout::{ActivateWindow, LayoutElement};
-use crate::niri::{DndIcon, NewClient, State};
+use crate::niri::{DndIcon, NewClient, PointerVisibility, State};
 use crate::protocols::ext_workspace::{self, ExtWorkspaceHandler, ExtWorkspaceManagerState};
 use crate::protocols::foreign_toplevel::{
     self, ForeignToplevelHandler, ForeignToplevelManagerState,
@@ -81,7 +81,7 @@ use crate::protocols::gamma_control::{GammaControlHandler, GammaControlManagerSt
 use crate::protocols::mutter_x11_interop::MutterX11InteropHandler;
 use crate::protocols::output_management::{OutputManagementHandler, OutputManagementManagerState};
 use crate::protocols::screencopy::{Screencopy, ScreencopyHandler, ScreencopyManagerState};
-use crate::utils::{output_size, send_scale_transform};
+use crate::utils::{is_mapped, output_size, send_scale_transform};
 
 pub const XDG_ACTIVATION_TOKEN_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -225,6 +225,8 @@ impl PointerConstraintsHandler for State {
 
 impl InputMethodHandler for State {
     fn new_popup(&mut self, surface: PopupSurface) {
+        self.niri.ime_popups.push(surface.clone());
+
         let popup = PopupKind::InputMethod(surface);
         if let Some(output) = self.output_for_popup(&popup) {
             let scale = output.current_scale();
@@ -248,6 +250,12 @@ impl InputMethodHandler for State {
     }
 
     fn dismiss_popup(&mut self, surface: PopupSurface) {
+        self.niri
+            .ime_popups
+            .retain(|p| p.wl_surface() != surface.wl_surface());
+        // Don't update the cursor right away: Smithay dismisses and creates the popup again in a
+        // row when moving it to a new parent, so let the next refresh see whether it's gone.
+
         if let Some(parent) = surface.get_parent().map(|parent| parent.surface.clone()) {
             let _ = PopupManager::dismiss_popup(&parent, &PopupKind::from(surface));
         }
@@ -259,6 +267,69 @@ impl InputMethodHandler for State {
             .find_window_and_output(parent)
             .map(|(mapped, _)| mapped.window.geometry())
             .unwrap_or_default()
+    }
+}
+
+impl State {
+    /// Implements hide-during-input-method-popup.
+    ///
+    /// Hides the cursor when an input method popup (e.g. the candidate window) shows up, so that
+    /// the popup appearing under the cursor doesn't get hovered, and shows the cursor again once
+    /// all input method popups are gone. Should be called whenever an input method popup is
+    /// mapped, unmapped, dismissed or destroyed.
+    ///
+    /// Smithay dismisses the popup when its text input loses focus, and creates it again when a
+    /// text input gains focus, so `ime_popups` only holds the popups that niri can show.
+    pub fn update_cursor_for_ime_popups(&mut self) {
+        self.niri.ime_popups.retain(PopupSurface::alive);
+        let shown = self
+            .niri
+            .ime_popups
+            .iter()
+            .any(|p| is_mapped(p.wl_surface()));
+
+        let was_shown = self.niri.ime_popup_shown;
+        self.niri.ime_popup_shown = shown;
+
+        // Only react to the popup appearing, so that the cursor stays visible if the user moves
+        // it while the popup is open, e.g. to click a candidate.
+        if shown && !was_shown {
+            if !self
+                .niri
+                .config
+                .borrow()
+                .cursor
+                .hide_during_input_method_popup
+            {
+                return;
+            }
+
+            // Leave the pointer alone if it's already invisible, or if it's driven by a tablet.
+            if !self.niri.pointer_visibility.is_visible()
+                || self.niri.tablet_cursor_location.is_some()
+            {
+                return;
+            }
+
+            // The pointer contents will change to the popup if it's under the cursor, which will
+            // then disable the pointer, so the popup won't be hovered.
+            self.niri.pointer_visibility = PointerVisibility::Hidden;
+            self.niri.pointer_hidden_by_ime_popup = true;
+            self.niri.queue_redraw_all();
+        } else if !shown && was_shown {
+            if !std::mem::take(&mut self.niri.pointer_hidden_by_ime_popup) {
+                return;
+            }
+
+            // The pointer was shown in the meantime, e.g. by moving it.
+            if self.niri.pointer_visibility.is_visible() {
+                return;
+            }
+
+            // The pointer contents will be refreshed in the next refresh.
+            self.niri.pointer_visibility = PointerVisibility::Visible;
+            self.niri.queue_redraw_all();
+        }
     }
 }
 

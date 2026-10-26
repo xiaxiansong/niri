@@ -89,7 +89,9 @@ use smithay::wayland::image_capture_source::{
     ImageCaptureSource, ImageCaptureSourceState, OutputCaptureSourceState,
 };
 use smithay::wayland::image_copy_capture::{CaptureFailureReason, ImageCopyCaptureState};
-use smithay::wayland::input_method::InputMethodManagerState;
+use smithay::wayland::input_method::{
+    InputMethodManagerState, PopupSurface as InputMethodPopupSurface,
+};
 use smithay::wayland::keyboard_shortcuts_inhibit::{
     KeyboardShortcutsInhibitState, KeyboardShortcutsInhibitor,
 };
@@ -409,6 +411,12 @@ pub struct Niri {
     pub pointer_contents: PointContents,
     pub pointer_visibility: PointerVisibility,
     pub pointer_inactivity_timer: Option<RegistrationToken>,
+    /// Input method popups, for hide-during-input-method-popup.
+    pub ime_popups: Vec<InputMethodPopupSurface>,
+    /// Whether an input method popup was shown as of the last check.
+    pub ime_popup_shown: bool,
+    /// Whether the pointer is hidden because an input method popup was shown.
+    pub pointer_hidden_by_ime_popup: bool,
     /// Pending focus-follows-mouse focus of the window under the pointer, with `delay-ms`.
     pub focus_follows_mouse_timer: Option<FocusFollowsMouseTimer>,
     /// Whether the pointer inactivity timer got reset this event loop iteration.
@@ -873,6 +881,11 @@ impl State {
         // These should be called periodically, before flushing the clients.
         self.niri.popups.cleanup();
         self.refresh_popup_grab();
+        // A shown input method popup can go away without a commit: when it's dismissed, or when
+        // the client destroys it without unmapping it first.
+        if self.niri.ime_popup_shown {
+            self.update_cursor_for_ime_popups();
+        }
         self.hide_scratchpad_on_focus_loss();
         self.update_keyboard_focus();
 
@@ -3049,6 +3062,9 @@ impl Niri {
             pointer_contents: PointContents::default(),
             pointer_visibility: PointerVisibility::Visible,
             pointer_inactivity_timer: None,
+            ime_popups: Vec::new(),
+            ime_popup_shown: false,
+            pointer_hidden_by_ime_popup: false,
             focus_follows_mouse_timer: None,
             pointer_inactivity_timer_got_reset: false,
             notified_activity_this_iteration: false,

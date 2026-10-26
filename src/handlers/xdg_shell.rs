@@ -1253,6 +1253,16 @@ impl State {
     pub fn popups_handle_commit(&mut self, surface: &WlSurface) {
         self.niri.popups.commit(surface);
 
+        // The commit might have mapped or unmapped an input method popup.
+        if self
+            .niri
+            .ime_popups
+            .iter()
+            .any(|p| p.wl_surface() == surface)
+        {
+            self.update_cursor_for_ime_popups();
+        }
+
         if let Some(popup) = self.niri.popups.find_popup(surface) {
             match popup {
                 PopupKind::Xdg(ref popup) => {

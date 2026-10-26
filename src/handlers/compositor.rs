@@ -551,6 +551,16 @@ impl CompositorHandler for State {
             .root_surface
             .retain(|k, v| k != surface && v != surface);
 
+        if self
+            .niri
+            .ime_popups
+            .iter()
+            .any(|p| p.wl_surface() == surface)
+        {
+            self.niri.ime_popups.retain(|p| p.wl_surface() != surface);
+            self.update_cursor_for_ime_popups();
+        }
+
         // The object destruction order is not guaranteed to follow the logical role order. So for
         // example when a client disconnects unexpectedly, WlSurface::destroyed() may be called
         // before XdgShellHandler::toplevel_destroyed(). In this case, the surface will *not* have
