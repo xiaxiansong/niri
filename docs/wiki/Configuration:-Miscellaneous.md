@@ -176,7 +176,10 @@ cursor {
 
 <sup>Since: 0.1.10</sup>
 
-If set, hides the cursor when pressing a key on the keyboard.
+If set, hides the cursor when typing on the keyboard.
+
+Only keys that type text count: characters, Space, Backspace, Enter and Tab, pressed without Ctrl, Alt or Super.
+Shortcuts, navigation keys like the arrows or Escape, lone modifiers and keys bound in niri leave the cursor visible.
 
 > [!NOTE]
 > This setting might interfere with games running in Wine in native Wayland mode that use mouselook, such as first-person games.
