@@ -18,6 +18,9 @@ use smithay::reexports::wayland_protocols::wp::viewporter::client::wp_viewporter
 use smithay::reexports::wayland_protocols::xdg::shell::client::xdg_surface::{self, XdgSurface};
 use smithay::reexports::wayland_protocols::xdg::shell::client::xdg_toplevel::{self, XdgToplevel};
 use smithay::reexports::wayland_protocols::xdg::shell::client::xdg_wm_base::{self, XdgWmBase};
+use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
+use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_v2::ZwpInputMethodV2;
+use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2;
 use smithay::reexports::wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::{
     self, ZwlrLayerShellV1,
 };
@@ -65,6 +68,7 @@ pub struct State {
     pub spbm: Option<WpSinglePixelBufferManagerV1>,
     pub viewporter: Option<WpViewporter>,
     pub ksim: Option<ZwpKeyboardShortcutsInhibitManagerV1>,
+    pub input_method_manager: Option<ZwpInputMethodManagerV2>,
 
     pub windows: Vec<Window>,
     pub layers: Vec<LayerSurface>,
@@ -283,6 +287,7 @@ impl Client {
             spbm: None,
             viewporter: None,
             ksim: None,
+            input_method_manager: None,
             windows: Vec::new(),
             layers: Vec::new(),
         };
@@ -693,6 +698,9 @@ impl Dispatch<WlRegistry, ()> for State {
                         ZwpKeyboardShortcutsInhibitManagerV1::interface().version,
                     );
                     state.ksim = Some(registry.bind(name, version, qh, ()));
+                } else if interface == ZwpInputMethodManagerV2::interface().name {
+                    let version = min(version, ZwpInputMethodManagerV2::interface().version);
+                    state.input_method_manager = Some(registry.bind(name, version, qh, ()));
                 }
 
                 let global = Global {
@@ -878,6 +886,9 @@ impl Dispatch<ZwlrLayerShellV1, ()> for State {
 
 wayland_client::delegate_noop!(State: ZwlrVirtualPointerManagerV1);
 wayland_client::delegate_noop!(State: ZwlrVirtualPointerV1);
+wayland_client::delegate_noop!(State: ZwpInputMethodManagerV2);
+wayland_client::delegate_noop!(State: ignore ZwpInputMethodV2);
+wayland_client::delegate_noop!(State: ignore ZwpInputPopupSurfaceV2);
 
 impl Dispatch<WlSurface, ()> for State {
     fn event(
