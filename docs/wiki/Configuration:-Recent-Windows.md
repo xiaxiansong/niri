@@ -175,7 +175,6 @@ When the switcher is open, some hardcoded binds are available:
 
 - <kbd>Escape</kbd> cancels the switcher.
 - <kbd>Enter</kbd> closes the switcher confirming the current window.
-- <kbd>A</kbd>, <kbd>W</kbd>, <kbd>O</kbd> select a specific scope.
 - <kbd>S</kbd> cycles between scopes, as indicated by the panel at the top.
 - <kbd>←</kbd>, <kbd>→</kbd>, <kbd>Home</kbd>, <kbd>End</kbd> move the selection directionally.
 
