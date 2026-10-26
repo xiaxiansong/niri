@@ -511,6 +511,28 @@ binds {
 }
 ```
 
+#### `close-app`, `kill-app`
+
+<sup>Since: next release</sup>
+
+Quit the application of the focused window.
+
+`close-app` closes all windows with the same app ID as the focused window, like closing each of them with `close-window`.
+A window without an app ID is closed on its own.
+Applications that keep running in the background, for example in the system tray, may stay running.
+
+`kill-app` sends `SIGTERM` to the process of the focused window, which also quits applications that keep running in the background or stopped responding.
+X11 windows going through xwayland-satellite all share its process, so for them `kill-app` closes the application's windows like `close-app` instead.
+
+```kdl
+binds {
+    Mod+Shift+Q { close-app; }
+    Mod+Ctrl+Q { kill-app; }
+}
+```
+
+They are most useful in the [recent windows switcher](./Configuration:-Recent-Windows.md#opened-binds), where they act on the selected window.
+
 #### `screenshot`, `screenshot-screen`, `screenshot-window`
 
 Actions for taking screenshots.

@@ -190,3 +190,34 @@ For example, if you have <kbd>Mod</kbd><kbd>Shift</kbd><kbd>C</kbd> bound to `cl
 
 This way we don't need to hardcode things like HJKL directional movements.
 If you have, say, Colemak-DH MNEI binds instead, they will work for you in the window switcher (as long as they don't conflict with the hardcoded ones).
+
+### `opened-binds`
+
+<sup>Since: next release</sup>
+
+Binds that work while the switcher is open and act on the window selected in it.
+Use them to close windows or quit applications right from the switcher, without switching to them first.
+
+```kdl
+recent-windows {
+    opened-binds {
+        W { close-window; }
+        Q { close-app; }
+        K { kill-app; }
+        F { fullscreen-window; }
+        V { toggle-window-floating; }
+        Z { move-window-to-scratchpad; }
+        MouseMiddle { close-window; }
+    }
+}
+```
+
+Write the keys without modifiers: the switcher stays open while you hold the modifier of the bind that opened it, so with the default binds you hold <kbd>Alt</kbd>, press <kbd>Tab</kbd> to pick a window, then press <kbd>W</kbd> to close it.
+The switcher stays open afterwards, so you can keep picking and closing windows, and releasing <kbd>Alt</kbd> switches to the selected window as usual.
+
+Any [action](./Configuration:-Key-Bindings.md) that acts on the focused window and accepts a window id over IPC works here, for example `close-window`, `fullscreen-window`, `toggle-window-floating`, `move-window-to-workspace`, `set-window-width`, `screenshot-window` or `move-window-to-scratchpad`.
+[`close-app`](./Configuration:-Key-Bindings.md#close-app-kill-app) closes all windows of the selected window's application, and [`kill-app`](./Configuration:-Key-Bindings.md#close-app-kill-app) terminates its process.
+
+These binds take precedence over the hardcoded switcher binds and the regular binds that work in the switcher, so you can for example use <kbd>S</kbd> for something else.
+
+Unlike regular binds, they don't repeat when you hold the key unless you set `repeat=true`, so holding <kbd>W</kbd> won't close one window after another.
