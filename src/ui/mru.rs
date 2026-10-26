@@ -1846,9 +1846,8 @@ fn make_preset_opened_binds() -> Vec<Bind> {
     push(Keysym::Escape, Action::MruCancel);
     push(Keysym::Return, Action::MruConfirm);
     push(Keysym::space, Action::MruConfirm);
-    push(Keysym::a, Action::MruSetScope(MruScope::All));
-    push(Keysym::o, Action::MruSetScope(MruScope::Output));
-    push(Keysym::w, Action::MruSetScope(MruScope::Workspace));
+    // No A/O/W keys for picking a scope directly: they would shadow the dynamic binds below, e.g.
+    // W from Mod+W bound to close-window.
     push(Keysym::s, Action::MruCycleScope);
 
     // Leave these in since they are the most expected and generally uncontroversial keys, so that
