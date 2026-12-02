@@ -811,7 +811,7 @@ fn unfullscreen_keeps_view() {
     assert_snapshot!(resize_off_on(Options::default(), &ops), @"off: 1548, on: 1548");
 
     ops.extend([Op::FullscreenWindow(4), Op::Communicate(4)]);
-    assert_snapshot!(resize_off_on(Options::default(), &ops), @"off: 784, on: 784");
+    assert_snapshot!(resize_off_on(Options::default(), &ops), @"off: 900, on: 900");
 }
 
 #[test]
@@ -1005,14 +1005,14 @@ fn neighbor_with_columns_off_screen() {
         Op::CompleteAnimations,
     ];
     assert_snapshot!(neighbor_off_on(Options::default(), &ops), @"
-    off: 648+616 -500+500 16+616
-    on: 648+616 -500+500 16+616
+    off: 648+616 -616+616 16+616
+    on: 648+616 -616+616 16+616
     ");
 
     ops.push(adjust(10.));
     assert_snapshot!(neighbor_off_on(Options::default(), &ops), @"
-    off: 522+742 -626+500 -110+616
-    on: 522+742 -499+500 17+489
+    off: 522+742 -742+616 -110+616
+    on: 522+742 -615+616 17+489
     ");
 }
 

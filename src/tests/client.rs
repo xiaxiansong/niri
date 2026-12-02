@@ -460,6 +460,11 @@ impl State {
         surface.recent_output_events()
     }
 
+    pub fn format_recent_keyboard_events(&mut self, surface: &WlSurface) -> String {
+        let surface = self.surfaces.get_mut(surface).unwrap();
+        surface.format_recent_keyboard_events()
+    }
+
     pub fn inhibit_shortcuts(&self, surface: &WlSurface) -> ZwpKeyboardShortcutsInhibitorV1 {
         let ksim = self.ksim.as_ref().unwrap();
         let seat = self.seats.keys().next().unwrap();
@@ -644,6 +649,17 @@ impl Surface {
         let start = self.output_events_looked_at;
         self.output_events_looked_at = self.output_events_received.len();
         self.output_events_received[start..].iter()
+    }
+
+    pub fn format_recent_keyboard_events(&mut self) -> String {
+        let mut buf = String::new();
+        for event in self.recent_keyboard_events() {
+            if !buf.is_empty() {
+                buf.push('\n');
+            }
+            write!(buf, "{event}").unwrap();
+        }
+        buf
     }
 }
 
@@ -982,9 +998,10 @@ impl Dispatch<XdgToplevel, ()> for State {
                 let configure = &mut window.pending_configure;
                 configure.size = (width, height);
                 configure.states = states
-                    .chunks_exact(4)
-                    .flat_map(TryInto::<[u8; 4]>::try_into)
-                    .map(u32::from_ne_bytes)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|x| u32::from_ne_bytes(*x))
                     .flat_map(xdg_toplevel::State::try_from)
                     .collect();
             }

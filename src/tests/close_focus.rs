@@ -5,6 +5,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 
 use super::*;
 use crate::utils::with_toplevel_role;
+use smithay::backend::input::InputTime;
 
 fn set_up(focus_previous: bool) -> (Fixture, ClientId) {
     let flag = if focus_previous {
@@ -59,7 +60,7 @@ fn focused(f: &mut Fixture) -> String {
 }
 
 fn action(f: &mut Fixture, id: ClientId, action: Action) {
-    f.niri_state().do_action(action, false);
+    f.niri_state().do_action(action, false, InputTime::now());
     f.double_roundtrip(id);
 }
 

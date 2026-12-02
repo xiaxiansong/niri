@@ -5,6 +5,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 
 use super::*;
 use crate::utils::with_toplevel_role;
+use smithay::backend::input::InputTime;
 
 fn set_up() -> (Fixture, ClientId) {
     let mut f = Fixture::with_config(Config::default());
@@ -45,7 +46,7 @@ fn window_id(f: &mut Fixture, title: &str) -> u64 {
 }
 
 fn action(f: &mut Fixture, id: ClientId, action: Action) {
-    f.niri_state().do_action(action, false);
+    f.niri_state().do_action(action, false, InputTime::now());
     f.double_roundtrip(id);
 }
 

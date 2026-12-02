@@ -8,6 +8,7 @@ use smithay::utils::{Logical, Point};
 
 use super::*;
 use crate::utils::with_toplevel_role;
+use smithay::backend::input::InputTime;
 
 const DELAY_MS: u64 = 50;
 
@@ -46,7 +47,8 @@ layout {{
         f.double_roundtrip(id);
     }
 
-    f.niri_state().do_action(Action::FocusColumnFirst, false);
+    f.niri_state()
+        .do_action(Action::FocusColumnFirst, false, InputTime::now());
     f.double_roundtrip(id);
 
     (f, id)
@@ -139,7 +141,8 @@ fn focus_change_during_delay_is_kept() {
 
     // Without the delay, the pointer would have focused b first, and the focus action would have
     // moved the focus on to c. Keep it that way.
-    f.niri_state().do_action(Action::FocusColumnLast, false);
+    f.niri_state()
+        .do_action(Action::FocusColumnLast, false, InputTime::now());
     f.double_roundtrip(id);
     wait(&mut f, id);
     assert_snapshot!(focused(&mut f), @r#"Some("c")"#);
@@ -152,7 +155,8 @@ fn window_moving_away_during_delay_is_not_focused() {
     move_pointer(&mut f, id, "b");
 
     // a and b swap places, so a ends up under the pointer without the pointer moving.
-    f.niri_state().do_action(Action::MoveColumnRight, false);
+    f.niri_state()
+        .do_action(Action::MoveColumnRight(true), false, InputTime::now());
     f.double_roundtrip(id);
     f.niri_complete_animations();
     wait(&mut f, id);

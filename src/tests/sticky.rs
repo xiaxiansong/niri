@@ -6,6 +6,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use super::*;
 use crate::layout::LayoutElement as _;
 use crate::utils::with_toplevel_role;
+use smithay::backend::input::InputTime;
 
 fn set_up_with_config(config: &str) -> (Fixture, ClientId) {
     let mut f = Fixture::with_config(Config::parse_mem(config).unwrap());
@@ -84,7 +85,7 @@ window-rule {
     size: 100 × 100, bounds: 1920 × 1080, states: [Activated]
     ");
 
-    f.niri_state().do_action(Action::FocusWorkspaceDown, false);
+    f.niri_state().do_action(Action::FocusWorkspaceDown, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(format_windows(&mut f), @"
     other: sticky: false, floating: false, active workspace: false, focused: false
@@ -111,11 +112,11 @@ window-rule {
     };
     assert_snapshot!(opacity(&mut f), @"None");
 
-    f.niri_state().do_action(Action::ToggleWindowSticky, false);
+    f.niri_state().do_action(Action::ToggleWindowSticky, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(opacity(&mut f), @"Some(0.5)");
 
-    f.niri_state().do_action(Action::ToggleWindowSticky, false);
+    f.niri_state().do_action(Action::ToggleWindowSticky, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(opacity(&mut f), @"None");
 }
@@ -145,7 +146,7 @@ binds {
     };
     let action = Action::from(niri_ipc::Action::ToggleWindowSticky { id: Some(a_id) });
     assert_eq!(action, Action::ToggleWindowStickyById(a_id));
-    f.niri_state().do_action(action, false);
+    f.niri_state().do_action(action, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(format_windows(&mut f), @"
     a: sticky: true, floating: true, active workspace: true, focused: false

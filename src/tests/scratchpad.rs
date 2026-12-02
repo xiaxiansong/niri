@@ -21,6 +21,8 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use super::*;
 use crate::layout::LayoutElement as _;
 use crate::utils::with_toplevel_role;
+use smithay::backend::input::InputTime;
+use smithay::utils::Point;
 
 /// Collects the error messages logged on the current thread.
 #[derive(Clone, Default)]
@@ -145,7 +147,7 @@ fn hidden_window_keeps_committing() {
     let _ = f.client(id).window(&surface).recent_configures();
 
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(
         format_windows(&mut f),
@@ -173,7 +175,7 @@ fn hidden_window_keeps_committing() {
 
     // Showing doesn't change the size anymore, so the window doesn't resize on screen.
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(
         format_windows(&mut f),
@@ -195,7 +197,7 @@ fn unmap_hidden_window() {
     let surface = map_window(&mut f, id, "a", None);
 
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
 
     let window = f.client(id).window(&surface);
@@ -233,7 +235,7 @@ fn new_dialog_of_hidden_window_shows_it() {
     let parent = f.client(id).window(&surface).xdg_toplevel.clone();
 
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
 
     map_window(&mut f, id, "child", Some(&parent));
@@ -301,7 +303,7 @@ fn hiding_clears_primary_scanout_output() {
 
     // Cleared right away, without waiting for a redraw.
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     assert_snapshot!(primary_scanout_output(&mut f), @"None");
 }
 
@@ -350,7 +352,7 @@ fn ipc_window_state_follows_scratchpad() {
     );
 
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(
         check_ipc(&mut f),
@@ -358,7 +360,7 @@ fn ipc_window_state_follows_scratchpad() {
     );
 
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(
         check_ipc(&mut f),
@@ -367,7 +369,7 @@ fn ipc_window_state_follows_scratchpad() {
 
     // Only the scratchpad fields change here: the window stays floating on the same workspace.
     f.niri_state()
-        .do_action(Action::RemoveWindowFromScratchpad, false);
+        .do_action(Action::RemoveWindowFromScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(
         check_ipc(&mut f),
@@ -384,7 +386,7 @@ fn focus_window_previous_skips_hidden_windows() {
 
     // C has the most recent focus timestamp.
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(
         format_windows(&mut f),
@@ -395,7 +397,11 @@ fn focus_window_previous_skips_hidden_windows() {
     "
     );
 
-    f.niri_state().do_action(Action::FocusWindowPrevious, false);
+    f.niri_state().do_action(
+        Action::FocusWindowPrevious(niri_config::MruScope::All, niri_config::MruFilter::All),
+        false,
+        InputTime::now(),
+    );
     f.double_roundtrip(id);
     assert_snapshot!(
         format_windows(&mut f),
@@ -417,7 +423,7 @@ fn screencast_window_list_skips_hidden_windows() {
     map_window(&mut f, id, "b", None);
 
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
 
     let a = window_id(&mut f, "a");
@@ -443,7 +449,7 @@ fn hidden_window_cannot_be_cast() {
 
     // A cast picked before hiding the window would never get any frames.
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     assert!(f.niri().cast_params_for_window(b).is_none());
 }
@@ -470,10 +476,10 @@ fn following_window_stays_on_output() {
 
     // Hiding leaves the output, and showing enters it again.
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(
         output_events(&mut f, id, &surface),
@@ -481,10 +487,12 @@ fn following_window_stays_on_output() {
     );
 
     // Following to another workspace on the same output doesn't leave and enter the output.
-    f.niri_state().do_action(Action::FocusWorkspaceDown, false);
+    f.niri_state()
+        .do_action(Action::FocusWorkspaceDown, false, InputTime::now());
     f.double_roundtrip(id);
     assert!(is_on_active_workspace(&mut f, "a"));
-    f.niri_state().do_action(Action::FocusWorkspaceUp, false);
+    f.niri_state()
+        .do_action(Action::FocusWorkspaceUp, false, InputTime::now());
     f.double_roundtrip(id);
     assert!(is_on_active_workspace(&mut f, "a"));
     assert_snapshot!(output_events(&mut f, id, &surface), @"");
@@ -499,10 +507,10 @@ fn following_window_moves_to_other_output_once() {
     let surface = map_window(&mut f, id, "a", None);
 
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
     f.double_roundtrip(id);
     let _ = output_events(&mut f, id, &surface);
 
@@ -525,10 +533,10 @@ fn is_on_active_workspace_of(f: &mut Fixture, output: &Output, t: &str) -> bool 
 
 fn hide_and_show(f: &mut Fixture, id: ClientId) {
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
     f.double_roundtrip(id);
 }
 
@@ -544,7 +552,7 @@ fn shown_window_stays_on_output_when_workspace_moves_to_other_monitor() {
     let _ = output_events(&mut f, id, &surface);
 
     f.niri_state()
-        .do_action(Action::MoveWorkspaceToMonitorRight, false);
+        .do_action(Action::MoveWorkspaceToMonitorRight, false, InputTime::now());
     f.double_roundtrip(id);
     assert!(is_on_active_workspace_of(&mut f, &output1, "a"));
     assert_snapshot!(output_events(&mut f, id, &surface), @"");
@@ -564,12 +572,13 @@ fn shown_window_stays_on_output_when_workspace_goes_back_to_its_output() {
 
     // Show the window on the workspace from output 2 after it moved to output 1.
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     f.niri().remove_output(&output2);
-    f.niri_state().do_action(Action::FocusWorkspaceUp, false);
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
+        .do_action(Action::FocusWorkspaceUp, false, InputTime::now());
+    f.niri_state()
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
     f.double_roundtrip(id);
     assert!(is_on_active_workspace_of(&mut f, &output1, "a"));
     assert!(is_on_active_workspace_of(&mut f, &output1, "b"));
@@ -613,7 +622,7 @@ fn open_in_scratchpad_rule() {
 
     // The first show uses 60% of the working area.
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(
         format_windows(&mut f),
@@ -649,7 +658,7 @@ fn is_in_scratchpad_rule_sets_shown_geometry() {
 
     // The rule applies as soon as the window is hidden, so it's asked for its size right away.
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     let window = f.client(id).window(&surface);
     assert_snapshot!(
@@ -662,7 +671,7 @@ fn is_in_scratchpad_rule_sets_shown_geometry() {
 
     // It's shown at the top center with that size.
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
     f.double_roundtrip(id);
     let window = f.client(id).window(&surface);
     assert_snapshot!(
@@ -693,7 +702,8 @@ fn toggle_window_in_scratchpad_bind() {
     assert_eq!(action, Action::ToggleWindowInScratchpad);
     map_window(&mut f, id, "a", None);
 
-    f.niri_state().do_action(action.clone(), false);
+    f.niri_state()
+        .do_action(action.clone(), false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(
         format_windows(&mut f),
@@ -701,8 +711,8 @@ fn toggle_window_in_scratchpad_bind() {
     );
 
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
-    f.niri_state().do_action(action, false);
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
+    f.niri_state().do_action(action, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(
         format_windows(&mut f),
@@ -760,7 +770,7 @@ window-rule {
     );
 
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(
         rules_of(&mut f, "dd"),
@@ -768,7 +778,7 @@ window-rule {
     );
 
     f.niri_state()
-        .do_action(Action::RemoveWindowFromScratchpad, false);
+        .do_action(Action::RemoveWindowFromScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(
         rules_of(&mut f, "dd"),
@@ -801,17 +811,17 @@ window-rule {
     assert_snapshot!(rules_of(&mut f, "a"), @"None, opacity: None, open-in-scratchpad: None");
 
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(rules_of(&mut f, "a"), @"Hidden, opacity: Some(0.5), open-in-scratchpad: None");
 
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(rules_of(&mut f, "a"), @"Shown, opacity: Some(0.5), open-in-scratchpad: None");
 
     f.niri_state()
-        .do_action(Action::RemoveWindowFromScratchpad, false);
+        .do_action(Action::RemoveWindowFromScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(rules_of(&mut f, "a"), @"None, opacity: None, open-in-scratchpad: None");
 }
@@ -859,7 +869,7 @@ window-rule {
     f.double_roundtrip(id);
 
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
     f.double_roundtrip(id);
 
     let pos = {
@@ -940,7 +950,7 @@ fn remap(f: &mut Fixture, id: ClientId, surface: &WlSurface, title: &str, app_id
 }
 
 fn do_action(f: &mut Fixture, id: ClientId, action: Action) {
-    f.niri_state().do_action(action, false);
+    f.niri_state().do_action(action, false, InputTime::now());
     f.double_roundtrip(id);
 }
 
@@ -1142,10 +1152,10 @@ fn set_up_shown_scratchpad_with_surface(config: &str) -> (Fixture, ClientId, WlS
     let surface = map_window(&mut f, id, "s", None);
 
     f.niri_state()
-        .do_action(Action::MoveWindowToScratchpad, false);
+        .do_action(Action::MoveWindowToScratchpad, false, InputTime::now());
     f.double_roundtrip(id);
     f.niri_state()
-        .do_action(Action::ScratchpadShow(None), false);
+        .do_action(Action::ScratchpadShow(None), false, InputTime::now());
     f.double_roundtrip(id);
     (f, id, surface)
 }
@@ -1153,7 +1163,7 @@ fn set_up_shown_scratchpad_with_surface(config: &str) -> (Fixture, ClientId, WlS
 fn focus_window(f: &mut Fixture, id: ClientId, t: &str) {
     let window_id = window_id(f, t);
     f.niri_state()
-        .do_action(Action::FocusWindow(window_id), false);
+        .do_action(Action::FocusWindow(window_id), false, InputTime::now());
     f.double_roundtrip(id);
 }
 
@@ -1202,7 +1212,8 @@ fn focus_loss_to_dialog_keeps_window_shown() {
 fn focus_loss_in_overview_waits_for_closing() {
     let (mut f, id) = set_up_shown_scratchpad("scratchpad { hide-on-focus-loss; }");
 
-    f.niri_state().do_action(Action::ToggleOverview, false);
+    f.niri_state()
+        .do_action(Action::ToggleOverview, false, InputTime::now());
     f.double_roundtrip(id);
     focus_window(&mut f, id, "a");
     assert_snapshot!(format_windows(&mut f), @"
@@ -1210,7 +1221,8 @@ fn focus_loss_in_overview_waits_for_closing() {
     s: Shown, floating: true, workspace: true, focused: false
     ");
 
-    f.niri_state().do_action(Action::ToggleOverview, false);
+    f.niri_state()
+        .do_action(Action::ToggleOverview, false, InputTime::now());
     f.double_roundtrip(id);
     assert_snapshot!(format_windows(&mut f), @"
     a: None, floating: false, workspace: true, focused: true
@@ -1235,7 +1247,8 @@ fn focus_follows_mouse_to_a(f: &mut Fixture, id: ClientId) {
         )),
         ..Default::default()
     };
-    f.niri().handle_focus_follows_mouse(&contents);
+    f.niri()
+        .handle_focus_follows_mouse(Point::from((-10000., -10000.)), &contents);
     f.double_roundtrip(id);
 }
 
